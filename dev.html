@@ -45,6 +45,17 @@
       <select id="example" title="load an example circuit">
         <option value="">examples…</option>
       </select>
+      <div class="saved-wrap">
+        <button id="savedBtn" type="button" aria-expanded="false" aria-controls="savedPanel" title="save this circuit in the browser, or open one saved before">saved ▾</button>
+        <div id="savedPanel" class="saved-panel" hidden>
+          <form id="saveForm" autocomplete="off">
+            <input id="saveName" type="text" maxlength="60" placeholder="name this circuit" aria-label="name to save the circuit under">
+            <button id="saveBtn" type="submit" class="primary">save</button>
+          </form>
+          <ul id="savedList"></ul>
+          <p id="savedEmpty" class="saved-empty">Nothing saved yet. Circuits are kept in this browser only; copy a link to keep one elsewhere.</p>
+        </div>
+      </div>
     </div>
     <span class="spacer"></span>
     <div class="group">

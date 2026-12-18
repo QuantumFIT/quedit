@@ -140,6 +140,35 @@ button.primary { background: var(--ink); color: var(--plate); border-color: var(
 .stepper button { width: 28px; justify-content: center; padding: 0; }
 .stepper output { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
 
+/* circuits saved in the browser: a panel under the "saved" button */
+.saved-wrap { position: relative; }
+.saved-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 15;
+  width: 320px;
+  padding: 10px;
+  background: var(--plate);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+}
+.saved-panel form { display: flex; gap: 6px; }
+.saved-panel input { flex: 1 1 auto; min-width: 0; min-height: 28px; padding: 2px 8px; background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; }
+.saved-panel ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+.saved-panel li { display: flex; gap: 4px; align-items: center; }
+.saved-panel li + li { margin-top: 2px; }
+.saved-panel .open { flex: 1 1 auto; min-width: 0; justify-content: space-between; border-color: transparent; background: none; }
+.saved-panel .open:hover { border-color: var(--rule); }
+.saved-panel .open .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-panel .open time { color: var(--ink-faint); font-size: 11px; flex: none; }
+.saved-panel .del { width: 28px; padding: 0; justify-content: center; color: var(--ink-soft); border-color: transparent; background: none; }
+.saved-panel .del:hover { color: var(--bad); border-color: var(--bad); }
+.saved-panel .del.armed { width: auto; padding: 0 8px; color: var(--bad); border-color: var(--bad); }
+.saved-empty { margin: 8px 0 0; color: var(--ink-soft); }
+.saved-empty[hidden] { display: none; }
+
 /* ---- workspace ----------------------------------------------------------- */
 
 .workspace {

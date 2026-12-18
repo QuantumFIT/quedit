@@ -31,6 +31,11 @@ works offline from `file://`.
 - **Insert an empty column** with the ＋ that appears above the wires between columns when
   the pointer is over the circuit; it stays empty until something is put there (or
   `compact` removes it).
+- **Save circuits in the browser**: "saved ▾" in the toolbar names the circuit and keeps
+  it in this browser's local storage (saving under a taken name replaces it), and lists
+  what was saved, to open or delete. A saved circuit keeps what a link keeps — names,
+  hidden qubits, output options. (The last circuit is also kept on its own, and comes back
+  when the page is reopened without a link.)
 - **Resize the panels** by dragging the gaps between them (double-click a gap to reset);
   the sizes are remembered in the browser.
 - **Name the qubits**: click a wire's label and type a name — `a`, `anc 1`, `x_1`, `x^2`,
@@ -115,6 +120,7 @@ OpenQASM parser and the exporters run headless in Node, which is what the tests 
 | `src/qasm.js` | OpenQASM 2/3 parser and writer |
 | `src/quantikz.js` | quantikz writer |
 | `src/labels.js` | qubit names: their syntax, drawn and typeset |
+| `src/saved.js` | the list of circuits saved in the browser |
 | `src/links.js` | permalinks and versioned URLs |
 | `src/editor.js` | the SVG canvas and drag and drop |
 | `src/ui.js` | the rest of the page |

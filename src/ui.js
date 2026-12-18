@@ -10,9 +10,11 @@ import { parseQasm, toQasm } from './qasm.js';
 import { toQuantikz } from './quantikz.js';
 import { circuitToFragment, fragmentToCircuit, archiveUrl, liveUrl, qvisFragment, QVIS_URL } from './links.js';
 import { EXAMPLES } from './examples.js';
+import { readSaved, putSaved, dropSaved, savedNameError } from './saved.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'quedit:circuit';
+const SAVED = 'quedit:saved';
 
 const state = {
   circuit: emptyCircuit(3),
@@ -548,6 +550,112 @@ function loadFragment(fragment) {
   return circuit;
 }
 
+// ---------------------------------------------------------------- saved circuits
+
+// Circuits saved under a name in this browser (see saved.js). The panel under the
+// "saved" button has the name field and the list; a name saved again is replaced, the
+// × asks once more before it deletes, and opening one is a step that can be undone.
+let savedName = '';
+
+function savedList() {
+  try { return readSaved(localStorage.getItem(SAVED)); } catch { return []; }
+}
+
+function storeSaved(list) {
+  try { localStorage.setItem(SAVED, JSON.stringify(list)); return true; } catch (e) {
+    toast(`The browser would not store it: ${e.message}`);
+    return false;
+  }
+}
+
+function renderSaved() {
+  const list = savedList();
+  const ul = $('savedList');
+  ul.replaceChildren(...list.map((e) => {
+    const li = document.createElement('li');
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'open';
+    open.title = `open "${e.name}"`;
+    const nm = document.createElement('span');
+    nm.className = 'nm';
+    nm.textContent = e.name;
+    const at = new Date(e.at);
+    const time = document.createElement('time');
+    if (!isNaN(at)) {
+      time.dateTime = e.at;
+      time.textContent = at.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+    }
+    open.append(nm, time);
+    open.addEventListener('click', () => {
+      let c;
+      try { c = loadFragment(e.fragment); } catch (err) { toast(`"${e.name}" could not be read: ${err.message}`); return; }
+      setCircuit(c);
+      savedName = e.name;
+      showSaved(false);
+      toast(`Opened "${e.name}"`);
+    });
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'del';
+    del.title = `delete "${e.name}"`;
+    del.textContent = '×';
+    del.addEventListener('click', () => {
+      if (!del.classList.contains('armed')) {
+        del.classList.add('armed');
+        del.textContent = 'delete?';
+        return;
+      }
+      if (storeSaved(dropSaved(savedList(), e.name))) renderSaved();
+    });
+    li.append(open, del);
+    return li;
+  }));
+  $('savedEmpty').hidden = list.length > 0;
+  syncSaveButton();
+}
+
+// "save" becomes "replace" when the name is taken
+function syncSaveButton() {
+  const name = $('saveName').value.trim();
+  $('saveBtn').textContent = name && savedList().some((e) => e.name === name) ? 'replace' : 'save';
+}
+
+function showSaved(show) {
+  $('savedPanel').hidden = !show;
+  $('savedBtn').setAttribute('aria-expanded', String(show));
+  if (show) {
+    $('saveName').value = savedName;
+    renderSaved();
+    $('saveName').focus();
+    $('saveName').select();
+  }
+}
+
+function setupSaved() {
+  $('savedBtn').addEventListener('click', () => showSaved($('savedPanel').hidden));
+  $('saveName').addEventListener('input', syncSaveButton);
+  $('saveForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = $('saveName').value.trim();
+    const err = savedNameError(name);
+    if (err) { toast(err); return; }
+    const replaced = savedList().some((x) => x.name === name);
+    if (!storeSaved(putSaved(savedList(), name, circuitToFragment(state.circuit, state.options)))) return;
+    savedName = name;
+    renderSaved();
+    toast(replaced ? `Replaced "${name}"` : `Saved "${name}" in this browser`);
+  });
+  $('savedPanel').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { showSaved(false); $('savedBtn').focus(); }
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!$('savedPanel').hidden && !e.target.closest('.saved-wrap')) showSaved(false);
+  });
+  // another tab saved or deleted something
+  window.addEventListener('storage', (e) => { if (e.key === SAVED && !$('savedPanel').hidden) renderSaved(); });
+}
+
 // ---------------------------------------------------------------- panel sizes
 
 const PANELS = 'quedit:panels';
@@ -634,6 +742,7 @@ export function boot() {
   });
   buildPalette();
   setupPanels();
+  setupSaved();
   // handy from the browser console, and what the browser tests drive
   window.quedit = { editor, state, permalink };
 
