@@ -8,12 +8,13 @@
 import {
   GATES, makeOp, numQubits, locate, opQubits, opSpan, isBox, findOp, fits,
   placeOp, replaceOp, removeOp, removeQubit, trimCols, ensureCbit, clone,
-  drawnApart, insertCol, isHidden, displayRows, setHidden, opVisible,
+  drawnApart, insertCol, isHidden, displayRows, setHidden, opVisible, labelOf,
 } from './model.js';
+import { parseLabel, labelPieces } from './labels.js';
 
 const ROW = 52;          // distance between wires
 const TOP = 40;          // y of the first wire
-const LEFT = 76;         // x where the first column starts
+const LEFT = 76;         // x where the first column starts, unless the labels need more
 const MINW = 52;         // minimal column width
 const BOX = 34;          // gate box height
 const EXTRA_COLS = 3;    // empty columns drawn after the circuit
@@ -50,6 +51,29 @@ export function labelParts(op) {
 }
 
 const textWidth = (s, px) => [...s].length * px;
+
+// What a wire's label says: [{ text, shift }] as labelPieces gives them, from the
+// qubit's own name or else its register name and index.
+export function wireLabel(c, q) {
+  const own = labelOf(c, q);
+  const parsed = own != null && parseLabel(own);
+  if (parsed && parsed.items) return labelPieces(parsed.items);
+  const l = locate(c.qregs, q);
+  return [{ text: l.reg.name, shift: 0 }, { text: String(l.idx), shift: 1 }];
+}
+
+const piecesWidth = (pieces) => pieces.reduce((w, p) => w + textWidth(p.text, p.shift ? 6.5 : 9), 0);
+
+// SVG text content for label pieces: subscripts and superscripts as tspans.
+const BASELINE = { 0: 0, 1: 4, '-1': -6 };
+function piecesSvg(pieces) {
+  let y = 0;
+  return pieces.map((p) => {
+    const dy = BASELINE[p.shift] - y;
+    y = BASELINE[p.shift];
+    return `<tspan${p.shift ? ' class="idx"' : ''}${dy ? ` dy="${dy}"` : ''}>${esc(p.text)}</tspan>`;
+  }).join('');
+}
 
 function opWidth(op) {
   if (op.gate === 'barrier') return 16;
@@ -194,7 +218,8 @@ const pairOnNeighbours = (op) => op.targets.length === 2 && op.gate !== 'swap' &
 // ---------------------------------------------------------------- editor
 
 export class Editor {
-  // host: { circuit(), commit(fn) -> error|null, select(id), selected(), toast(msg) }
+  // host: { circuit(), commit(fn) -> error|null, select(id), selected(), toast(msg),
+  //         editLabel(q, current name or null, rect of the label) }
   constructor(svg, host) {
     this.svg = svg;
     this.host = host;
@@ -228,13 +253,17 @@ export class Editor {
       if (col.length && !col.some((o) => opVisible(c, o))) { widths.push(0); continue; }
       widths.push(Math.max(MINW, ...col.map((o) => opWidth(o) + 18)));
     }
+    // room on the left for the widest label, clear of the × and ⋮ buttons
+    let left = LEFT;
+    for (const row of rows) if (row.q != null) left = Math.max(left, piecesWidth(wireLabel(c, row.q)) + 46);
+    left = Math.ceil(left);
     const lefts = [];
-    let x = LEFT;
+    let x = left;
     for (const w of widths) { lefts.push(x); x += w; }
     const hasCond = c.cols.some((col) => col.some((o) => o.cond));
     const top = TOP + (hasCond ? 12 : 0);
     return {
-      n, ncols, widths, lefts, top, rows,
+      n, ncols, widths, lefts, top, rows, left,
       cx: (i) => lefts[i] + widths[i] / 2,
       y: (q) => top + rowOf[q] * ROW,         // of a qubit: hidden ones sit on their dots row
       yRow: (r) => top + r * ROW,
@@ -250,7 +279,7 @@ export class Editor {
     if (x < 0 || y < 0 || x > r.width || y > r.height) return null;
     let col = g.ncols - 1;
     for (let i = 0; i < g.ncols; i++) if (x < g.lefts[i] + g.widths[i]) { col = i; break; }
-    if (x < LEFT - 10) return null;
+    if (x < g.left - 10) return null;
     const rf = (y - g.top) / ROW;
     const nr = g.rows.length;
     if (rf < -0.75 || rf > nr - 0.25) return null;
@@ -318,20 +347,21 @@ export class Editor {
   // Wires and their labels; a run of hidden qubits is one row of dots, with no
   // wire. `controls`: the buttons to remove, hide and show qubits.
   wires(c, g, controls) {
-    const name = (q) => { const l = locate(c.qregs, q); return [esc(l.reg.name), l.idx]; };
+    // plain text of a label, for tooltips
+    const name = (q) => wireLabel(c, q).map((p) => (p.shift === 1 ? `_${p.text}` : p.shift ? `^${p.text}` : p.text)).join('');
+    const L = g.left;
     return g.rows.map((row, r) => {
       const y = g.yRow(r);
       if (row.dots) {
-        const [a, i] = name(row.dots[0]);
-        const [b, j] = name(row.dots[row.dots.length - 1]);
-        const which = row.dots.length > 1 ? `${a}[${i}]–${b}[${j}]` : `${a}[${i}]`;
+        const a = name(row.dots[0]);
+        const which = row.dots.length > 1 ? `${a}–${name(row.dots[row.dots.length - 1])}` : a;
         return `<g class="dots"${controls ? ` data-showq="${row.dots.join(',')}"` : ''}>` +
-          (controls ? `<title>show ${which}</title><rect class="hit" x="${LEFT - 44}" y="${y - ROW / 2 + 4}" width="36" height="${ROW - 8}"/>` : '') +
-          `<text x="${LEFT - 26}" y="${y + 8}" text-anchor="middle">⋮</text></g>`;
+          (controls ? `<title>show ${esc(which)}</title><rect class="hit" x="${L - 44}" y="${y - ROW / 2 + 4}" width="36" height="${ROW - 8}"/>` : '') +
+          `<text x="${L - 26}" y="${y + 8}" text-anchor="middle">⋮</text></g>`;
       }
-      const [reg, idx] = name(row.q);
-      const label = `<text x="${LEFT - 16}" y="${y + 5}" text-anchor="end">${reg}<tspan class="idx" dy="4">${idx}</tspan></text>`;
-      const wire = `<line class="wire" x1="${LEFT - 8}" y1="${y}" x2="${g.width - 10}" y2="${y}"/>`;
+      const label = `<text${controls ? ` class="lname" data-nameq="${row.q}"` : ''} x="${L - 16}" y="${y + 5}" text-anchor="end">` +
+        `${controls ? '<title>click to rename</title>' : ''}${piecesSvg(wireLabel(c, row.q))}</text>`;
+      const wire = `<line class="wire" x1="${L - 8}" y1="${y}" x2="${g.width - 10}" y2="${y}"/>`;
       if (!controls) return `${wire}<g class="qlabel">${label}</g>`;
       return `${wire}<g class="qlabel" data-q="${row.q}">${label}` +
         `<g class="qdel" data-delq="${row.q}" transform="translate(12 ${y})"><title>remove this qubit</title><circle r="8"/><path d="M-3.5-3.5L3.5 3.5M3.5-3.5L-3.5 3.5"/></g>` +
@@ -497,6 +527,15 @@ export class Editor {
       const qs = (hide ? vis.dataset.hideq : vis.dataset.showq).split(',').map(Number);
       const err = this.host.commit((c) => setHidden(c, qs, hide));
       if (err) this.host.toast(err);
+      return;
+    }
+    // a click on a wire's label renames the qubit (the field lives outside the SVG,
+    // which is redrawn all the time)
+    const lname = e.target.closest && e.target.closest('[data-nameq]');
+    if (lname && !this.tool) {
+      e.preventDefault();
+      const q = +lname.dataset.nameq;
+      this.host.editLabel?.(q, labelOf(this.host.circuit(), q), lname.getBoundingClientRect());
       return;
     }
     const ins = e.target.closest && e.target.closest('[data-inscol]');

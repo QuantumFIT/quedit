@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyCircuit, setHidden, displayRows, removeQubit, insertCol } from '../src/model.js';
+import { emptyCircuit, setHidden, displayRows, removeQubit, insertCol, setLabel } from '../src/model.js';
 import { parseQasm } from '../src/qasm.js';
 import { circuitToFragment, fragmentToCircuit } from '../src/links.js';
 
@@ -30,4 +30,18 @@ test('an inserted empty column stays where it was put', () => {
   // and a link keeps it
   const back = fragmentToCircuit(circuitToFragment(c)).circuit;
   assert.deepEqual(back.cols.map((col) => col.map((o) => o.gate)), [['h'], [], ['x']]);
+});
+
+test('qubit names: set, refused, cleared, and shifted when a qubit goes', () => {
+  const c = emptyCircuit(4);
+  assert.equal(setLabel(c, 1, 'a'), null);
+  assert.equal(setLabel(c, 3, '|ψ⟩'), null);
+  assert.match(setLabel(c, 2, 'a&b') || '', /cannot be used/);
+  assert.match(setLabel(c, 4, 'b') || '', /no such qubit/);
+  removeQubit(c, 0);
+  assert.deepEqual(c.labels, { 0: 'a', 2: '|ψ⟩' });
+  removeQubit(c, 0);
+  assert.deepEqual(c.labels, { 1: '|ψ⟩' });
+  assert.equal(setLabel(c, 1, ''), null);
+  assert.equal(c.labels, undefined);
 });

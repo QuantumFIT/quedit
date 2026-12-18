@@ -1,6 +1,10 @@
 // Circuit data model shared by the editor, the OpenQASM importer/exporter and
 // the quantikz exporter.
 //
+// Besides the grid, a circuit may carry `hidden` (sorted qubits drawn under ⋮)
+// and `labels` ({ qubit: name } for qubits given a name of their own, in the
+// syntax of labels.js; drawn instead of the register name, not part of OpenQASM).
+//
 // A circuit is a grid: `cols` is a list of columns, each column a list of
 // operations whose vertical extents do not overlap. Qubits and classical bits
 // are addressed by flat indices across all registers.
@@ -14,6 +18,8 @@
 //   cond,                // optional classical condition text, e.g. "c==1"
 //   inv, pow,            // generic gates only: OpenQASM 3 modifiers
 // }
+
+import { labelError } from './labels.js';
 
 export const GATES = {
   id:   { label: 'I', tex: 'I' },
@@ -212,6 +218,12 @@ export function removeQubit(c, q) {
       return [{ ...op, targets: op.targets.map(shift), controls: op.controls.map((k) => ({ ...k, q: shift(k.q) })) }];
     }),
   );
+  if (c.labels) {
+    const labels = {};
+    for (const [k, v] of Object.entries(c.labels)) if (+k !== q) labels[shift(+k)] = v;
+    c.labels = labels;
+    if (!Object.keys(labels).length) delete c.labels;
+  }
   trimCols(c);
 }
 
@@ -247,6 +259,24 @@ export function setHidden(c, qs, hide) {
   if (!c.hidden.length) delete c.hidden;
   return null;
 }
+
+// Give qubit `q` a name of its own, or (empty) take it away. Returns an error
+// message, or null.
+export function setLabel(c, q, name) {
+  if (!Number.isInteger(q) || q < 0 || q >= numQubits(c)) return 'there is no such qubit';
+  const s = String(name ?? '').trim();
+  if (s) {
+    const err = labelError(s);
+    if (err) return err;
+    c.labels = { ...c.labels, [q]: s };
+  } else if (c.labels) {
+    delete c.labels[q];
+    if (!Object.keys(c.labels).length) delete c.labels;
+  }
+  return null;
+}
+
+export const labelOf = (c, q) => (c.labels && Object.hasOwn(c.labels, q) ? c.labels[q] : null);
 
 // Is any part of `op` drawn?
 export const opVisible = (c, op) => opQubits(op).some((q) => !isHidden(c, q));

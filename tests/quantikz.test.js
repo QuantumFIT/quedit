@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { parseQasm } from '../src/qasm.js';
 import { toQuantikz, exprToTex } from '../src/quantikz.js';
 import { EXAMPLES } from '../src/examples.js';
-import { setHidden, numQubits } from '../src/model.js';
+import { setHidden, numQubits, setLabel } from '../src/model.js';
 import { fragmentToCircuit, encodeText } from '../src/links.js';
 
 const BELL = 'OPENQASM 2.0; qreg q[2]; creg c[2]; h q[0]; cx q[0], q[1]; measure q -> c;';
@@ -116,4 +116,36 @@ test('R_ZZ on qubits apart is a box on each, joined by a line; on neighbours one
   assert.equal(rows[0][1], '\\gate{R_{ZZ}(1)} \\wire[d][3]{q}');
   assert.equal(rows[3][1], '\\gate{R_{ZZ}(1)}');
   assert.equal(rows[1][2], '\\gate[wires=2]{R_{XX}(1)}');
+});
+
+test('qubit names: their own lstick, over the register name and |0⟩, but not over "none"', () => {
+  const c = parseQasm('OPENQASM 3.0; qubit[3] q; h q[0];').circuit;
+  setLabel(c, 0, '|\\psi_1>');
+  setLabel(c, 2, 'anc 1');
+  const lsticks = (opt) => toQuantikz(c, opt).split('\n').filter((l) => /^\s*\\lstick|^ &/.test(l)).map((l) => l.split(' & ')[0].trim());
+  assert.deepEqual(lsticks({}), ['\\lstick{$\\ket{\\psi_{1}}$}', '\\lstick{$q_{1}$}', '\\lstick{$anc\\ 1$}']);
+  assert.deepEqual(lsticks({ labels: 'ket0' }), ['\\lstick{$\\ket{\\psi_{1}}$}', '\\lstick{\\ket{0}}', '\\lstick{$anc\\ 1$}']);
+  assert.deepEqual(lsticks({ labels: 'none' }), ['', '', '']);
+});
+
+test('every form of qubit name compiles', { skip: !pdflatex && 'no pdflatex with quantikz' }, () => {
+  const names = ['a', 'anc 1', 'x_1', 'x_{12}^2', '|ψ⟩', '|psi>', '\\ket{0}', '\\bra{\\phi}', 'α_β', "q' (out), -+.", 'Ω^{n}'];
+  const dir = mkdtempSync(join(tmpdir(), 'quedit-tex-'));
+  try {
+    for (const hidden of [[], [1, 2]]) {
+      const c = parseQasm(`OPENQASM 3.0; include "stdgates.inc"; qubit[${names.length}] q; h q[0]; cx q[0], q[${names.length - 1}];`).circuit;
+      names.forEach((s, q) => assert.equal(setLabel(c, q, s), null, s));
+      setHidden(c, hidden, true);
+      const tex = toQuantikz(c, { standalone: true });
+      const file = join(dir, `n${hidden.length}.tex`);
+      writeFileSync(file, tex);
+      try {
+        execFileSync('pdflatex', ['-interaction=nonstopmode', '-halt-on-error', file], { cwd: dir, stdio: 'pipe' });
+      } catch (e) {
+        assert.fail(`${String(e.stdout).split('\n').filter((l) => l.startsWith('!')).join('\n')}\n${tex}`);
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

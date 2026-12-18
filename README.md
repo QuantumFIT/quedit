@@ -33,6 +33,11 @@ works offline from `file://`.
   `compact` removes it).
 - **Resize the panels** by dragging the gaps between them (double-click a gap to reset);
   the sizes are remembered in the browser.
+- **Name the qubits**: click a wire's label and type a name — `a`, `anc 1`, `x_1`, `x^2`,
+  `x_{12}`, Greek (`ψ` or `\psi`), a ket `|ψ⟩` / `|psi>` / `\ket{0}` or a bra `\bra{φ}`.
+  An empty name goes back to the register's. Names are drawn instead of `q₀, q₁, …` or
+  `|0⟩` (the "none" wire labels hide them too) and travel in links, but OpenQASM has no
+  such thing: its qubits stay `q[i]`.
 - **Hide** qubits under ⋮: hover a qubit's label and click the ⋮ button. Neighbouring
   hidden qubits share one row of dots; click the dots to show them again. Only the drawing
   changes (editor, PNG and quantikz, where the row is `\lstick{\vdots} \setwiretype{n}`),
@@ -104,6 +109,7 @@ OpenQASM parser and the exporters run headless in Node, which is what the tests 
 | `src/model.js` | the circuit: registers and a grid of columns of operations |
 | `src/qasm.js` | OpenQASM 2/3 parser and writer |
 | `src/quantikz.js` | quantikz writer |
+| `src/labels.js` | qubit names: their syntax, drawn and typeset |
 | `src/links.js` | permalinks and versioned URLs |
 | `src/editor.js` | the SVG canvas and drag and drop |
 | `src/ui.js` | the rest of the page |

@@ -3,13 +3,13 @@
 // A link carries the circuit as OpenQASM 3 plus, when it differs from the
 // automatic layout, the column of every operation:
 //
-//   #c=<base64url(OpenQASM 3)>&k=<col.col...>&h=<q.q...>&l=<labels>&m=<classical>&s=1
+//   #c=<base64url(OpenQASM 3)>&k=<col.col...>&h=<q.q...>&n=<base64url(JSON names)>&l=<labels>&m=<classical>&s=1
 //
 // What such a link *means* is decided by the build that reads it, so a copied
 // link points at the frozen copy of the build that made it, /v/<tag>/ (see
 // docs/VERSIONS.md).
 
-import { allOps, clone, sortCol, fits, compact, numQubits, setHidden } from './model.js';
+import { allOps, clone, sortCol, fits, compact, numQubits, setHidden, setLabel } from './model.js';
 import { parseQasm, toQasm } from './qasm.js';
 import { DEFAULT_OPTIONS } from './quantikz.js';
 
@@ -44,6 +44,7 @@ export function circuitToFragment(c, options = {}) {
   const cols = columnsOf(c);
   if (cols.join() !== columnsOf(auto).join()) p.set('k', cols.join('.'));
   if (c.hidden && c.hidden.length) p.set('h', c.hidden.join('.'));
+  if (c.labels && Object.keys(c.labels).length) p.set('n', encodeText(JSON.stringify(c.labels)));
   const opt = { ...DEFAULT_OPTIONS, ...options };
   if (LABELS[opt.labels]) p.set('l', LABELS[opt.labels]);
   if (CLASSICAL[opt.classical]) p.set('m', CLASSICAL[opt.classical]);
@@ -75,6 +76,18 @@ export function fragmentToCircuit(fragment) {
   if (h) {
     const qs = h.split('.').map(Number);
     if (qs.every((q) => Number.isInteger(q) && q >= 0 && q < numQubits(circuit))) setHidden(circuit, qs, true);
+  }
+  // qubit names: each one goes through the same check as a name typed in, and a
+  // name that fails it is left out rather than spoiling the link
+  const n = p.get('n');
+  if (n) {
+    let names = null;
+    try { names = JSON.parse(decodeText(n)); } catch { /* ignore a mangled n */ }
+    if (names && typeof names === 'object' && !Array.isArray(names)) {
+      for (const [q, name] of Object.entries(names)) {
+        if (/^\d+$/.test(q) && typeof name === 'string') setLabel(circuit, +q, name);
+      }
+    }
   }
   const options = {
     labels: inverse(LABELS)[p.get('l') || ''] || 'name',

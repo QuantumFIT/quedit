@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { archiveUrl, liveUrl, circuitToFragment, fragmentToCircuit, qvisFragment, decodeText } from '../src/links.js';
+import { archiveUrl, liveUrl, circuitToFragment, fragmentToCircuit, qvisFragment, decodeText, encodeText } from '../src/links.js';
 import { parseQasm } from '../src/qasm.js';
 import { allOps } from '../src/model.js';
 import { buildHtml } from '../tools/build.mjs';
@@ -95,4 +95,14 @@ test('hidden qubits survive a link', () => {
   // out of range, or hiding everything, is ignored rather than fatal
   assert.equal(fragmentToCircuit(frag.replace('h=1.2', 'h=1.9')).circuit.hidden, undefined);
   assert.equal(fragmentToCircuit(frag.replace('h=1.2', 'h=0.1.2.3')).circuit.hidden, undefined);
+});
+
+test('qubit names survive a link; a forged name is left out, not obeyed', () => {
+  const { circuit } = parseQasm('OPENQASM 3.0; include "stdgates.inc"; qubit[3] q; h q[0];');
+  circuit.labels = { 0: '|ψ⟩', 2: 'anc.1' };
+  const frag = circuitToFragment(circuit);
+  assert.deepEqual(fragmentToCircuit(frag).circuit.labels, { 0: '|ψ⟩', 2: 'anc.1' });
+  const forged = frag.replace(/n=[^&]*/, `n=${encodeText(JSON.stringify({ 0: '<script>x</script>', 1: '\\input{/etc/passwd}', 2: 'ok', 7: 'far', '-1': 'neg' }))}`);
+  assert.deepEqual(fragmentToCircuit(forged).circuit.labels, { 2: 'ok' });
+  assert.equal(fragmentToCircuit(frag.replace(/n=[^&]*/, 'n=garbage!!')).circuit.labels, undefined);
 });

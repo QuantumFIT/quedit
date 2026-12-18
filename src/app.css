@@ -257,6 +257,21 @@ body.resizing.rows { cursor: row-resize; }
 .canvas .inscol:hover circle, .canvas .inscol:hover path { stroke: var(--accent); }
 .canvas .insline { stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 4 3; visibility: hidden; pointer-events: none; }
 .canvas .inscol:hover .insline { visibility: visible; }
+.canvas .lname { cursor: text; }
+.label-edit {
+  position: fixed;
+  z-index: 10;
+  width: 160px;
+  height: 28px;
+  padding: 2px 8px;
+  font: 14px var(--mono);
+  text-align: right;
+  background: var(--c-paper);
+  color: var(--c-ink);
+  border: 1.5px solid var(--accent);
+  border-radius: 5px;
+}
+.label-edit.bad { border-color: var(--bad); }
 .canvas .dots text { font: 20px var(--serif); fill: var(--c-ink); }
 .canvas .dots[data-showq] { cursor: pointer; }
 .canvas .dots[data-showq]:hover text { fill: var(--accent); }

@@ -3,7 +3,7 @@
 
 import {
   GATES, emptyCircuit, numQubits, numCbits, findOp, replaceOp, removeOp, addQubit, removeQubit,
-  compact, clone, validate, opQubits,
+  compact, clone, validate, opQubits, setLabel, locate,
 } from './model.js';
 import { Editor, labelParts } from './editor.js';
 import { parseQasm, toQasm } from './qasm.js';
@@ -185,6 +185,42 @@ function toast(msg) {
   toastTimer = setTimeout(() => (t.hidden = true), 3200);
 }
 
+// Renaming a qubit: a text field over its label. Enter or leaving the field keeps
+// the name, Esc drops the edit, an empty name goes back to the register's.
+function editLabel(q, current, rect) {
+  document.querySelector('.label-edit')?.remove();
+  const l = locate(state.circuit.qregs, q);
+  const input = document.createElement('input');
+  input.className = 'label-edit';
+  input.value = current || '';
+  input.placeholder = `${l.reg.name}_${l.idx}`;
+  input.spellcheck = false;
+  input.title = 'e.g. a, anc 1, x_1, x^2, |ψ⟩ or |psi>, \\ket{0}; empty for the register name';
+  input.style.left = `${Math.max(4, rect.right - 160)}px`;
+  input.style.top = `${rect.top + rect.height / 2 - 14}px`;
+  document.body.append(input);
+  input.focus();
+  input.select();
+  let done = false;
+  // `retry`: on a bad name, keep the field open to fix it (not when focus moved away)
+  const finish = (keep, retry) => {
+    if (done) return;
+    if (keep && input.value.trim() !== (current || '')) {
+      const err = commit((c) => setLabel(c, q, input.value));
+      if (err) toast(err);
+      if (err && retry) { input.classList.add('bad'); return; }
+    }
+    done = true;
+    input.remove();
+  };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); finish(true, true); }
+    if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+  });
+  input.addEventListener('input', () => input.classList.remove('bad'));
+  input.addEventListener('blur', () => finish(true, false));
+}
+
 function showGhost(label, e) {
   const g = $('ghost');
   if (!label || !e) { g.hidden = true; return; }
@@ -355,6 +391,8 @@ function loadCode() {
   try {
     const { circuit, warnings } = parseQasm($('code').value);
     if (!numQubits(circuit)) throw new Error('the program declares no qubits');
+    // OpenQASM has no qubit names: keep the ones given here while the qubits stay the same
+    if (state.circuit.labels && numQubits(circuit) === numQubits(state.circuit)) circuit.labels = clone(state.circuit.labels);
     setCircuit(circuit);
     if (warnings.length) { status.className = 'status warn'; status.textContent = `⚠ ${warnings.join('; ')}`; }
     else toast('Loaded.');
@@ -585,6 +623,7 @@ export function boot() {
     setTool,
     showGhost,
     focusProps: () => $('propsForm').querySelector('input')?.focus(),
+    editLabel,
   });
   buildPalette();
   setupPanels();

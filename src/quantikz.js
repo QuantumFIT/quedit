@@ -2,7 +2,9 @@
 
 import {
   GATES, numQubits, numCbits, locate, sortCol, opSpan, opQubits, isBox, drawnApart, isHidden, displayRows, opVisible,
+  labelOf,
 } from './model.js';
+import { parseLabel, labelTex } from './labels.js';
 
 const GREEK = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'theta', 'lambda', 'phi', 'pi', 'psi', 'omega', 'sigma', 'tau', 'mu', 'nu'];
 const UNI = { 'π': '\\pi', 'θ': '\\theta', 'φ': '\\phi', 'λ': '\\lambda', 'γ': '\\gamma', 'α': '\\alpha', 'β': '\\beta', 'τ': '\\tau' };
@@ -163,8 +165,12 @@ export function toQuantikz(c, options = {}) {
       continue;
     }
     const q = r < shown.length ? shown[r].q : -1;
+    // a qubit's own name wins over the register name and over |0⟩; "none" hides all
+    const own = q >= 0 && opt.labels !== 'none' && labelOf(c, q) != null ? parseLabel(labelOf(c, q)) : null;
     if (r === regRow) {
       label = c.cregs.length === 1 ? `\\lstick{$${texEscape(c.cregs[0].name)}$}` : '\\lstick{$c$}';
+    } else if (own && own.items) {
+      label = `\\lstick{$${labelTex(own.items)}$}`;
     } else if (opt.labels === 'name') {
       const l = locate(c.qregs, q);
       label = `\\lstick{$${texEscape(l.reg.name)}_{${l.idx}}$}`;
