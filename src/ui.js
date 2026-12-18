@@ -18,7 +18,7 @@ const state = {
   circuit: emptyCircuit(3),
   selected: null,
   tool: null,
-  options: { labels: 'name', classical: 'none', standalone: false },
+  options: { labels: 'name', classical: 'none', standalone: false, names: 'comment' },
   tab: 'quantikz',
   undo: [],
   redo: [],
@@ -379,13 +379,14 @@ function renderOutput() {
   const status = $('status');
   const isQasm = state.tab !== 'quantikz';
   $('tikzOpts').hidden = isQasm;
+  $('qasmOpts').hidden = !isQasm;
   $('load').hidden = !isQasm;
   $('openFile').hidden = !isQasm;
   $('pdf').hidden = isQasm;
   code.readOnly = !isQasm;
   let text, warnings = [];
   if (state.tab === 'quantikz') text = toQuantikz(state.circuit, state.options);
-  else ({ text, warnings } = toQasm(state.circuit, state.tab === 'qasm2' ? 2 : 3));
+  else ({ text, warnings } = toQasm(state.circuit, state.tab === 'qasm2' ? 2 : 3, { names: state.options.names }));
   code.value = text;
   state.dirtyCode = false;
   status.className = 'status' + (warnings.length ? ' warn' : '');
@@ -398,8 +399,6 @@ function loadCode() {
   try {
     const { circuit, warnings } = parseQasm($('code').value);
     if (!numQubits(circuit)) throw new Error('the program declares no qubits');
-    // OpenQASM has no qubit names: keep the ones given here while the qubits stay the same
-    if (state.circuit.labels && numQubits(circuit) === numQubits(state.circuit)) circuit.labels = clone(state.circuit.labels);
     setCircuit(circuit);
     if (warnings.length) { status.className = 'status warn'; status.textContent = `⚠ ${warnings.join('; ')}`; }
     else toast('Loaded.');
@@ -539,6 +538,7 @@ function syncOptions() {
   $('optLabels').value = state.options.labels;
   $('optClassical').value = state.options.classical;
   $('optStandalone').checked = state.options.standalone;
+  $('optNames').value = state.options.names;
 }
 
 function loadFragment(fragment) {
@@ -720,6 +720,7 @@ export function boot() {
   $('optLabels').addEventListener('change', (e) => { state.options.labels = e.target.value; changed(); });
   $('optClassical').addEventListener('change', (e) => { state.options.classical = e.target.value; changed(); });
   $('optStandalone').addEventListener('change', (e) => { state.options.standalone = e.target.checked; changed(); });
+  $('optNames').addEventListener('change', (e) => { state.options.names = e.target.value; changed(); });
   $('code').addEventListener('input', () => { state.dirtyCode = true; });
   $('code').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && state.tab !== 'quantikz') { e.preventDefault(); loadCode(); }

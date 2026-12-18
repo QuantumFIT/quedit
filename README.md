@@ -36,8 +36,11 @@ works offline from `file://`.
 - **Name the qubits**: click a wire's label and type a name — `a`, `anc 1`, `x_1`, `x^2`,
   `x_{12}`, Greek (`ψ` or `\psi`), a ket `|ψ⟩` / `|psi>` / `\ket{0}` or a bra `\bra{φ}`.
   An empty name goes back to the register's. Names are drawn instead of `q₀, q₁, …` or
-  `|0⟩` (the "none" wire labels hide them too) and travel in links, but OpenQASM has no
-  such thing: its qubits stay `q[i]`.
+  `|0⟩` (the "none" wire labels hide them too) and travel in links. In the OpenQASM tabs,
+  "qubit names" writes them as comments (`// name q[0] |ψ⟩`), as OpenQASM 3 aliases
+  (`let psi = q[0];`, used by the gates) or as registers of their own (`qubit psi;`);
+  names that are not identifiers are turned into ones (`|ψ_1⟩` → `psi_1`), the comment
+  keeps the exact name, and loading the code or opening a file reads them back.
 - **Hide** qubits under ⋮: hover a qubit's label and click the ⋮ button. Neighbouring
   hidden qubits share one row of dots; click the dots to show them again. Only the drawing
   changes (editor, PNG and quantikz, where the row is `\lstick{\vdots} \setwiretype{n}`),

@@ -18,6 +18,7 @@ The fragment format, for reference (all but `c` are omitted when they are the de
 | `l` | wire labels: `k` = \|0⟩, `x` = none (default: register names) |
 | `m` | measurements: `a` = classical wire after the meter, `r` = wire to a register (default: meter only) |
 | `s` | `1` = emit a complete standalone document |
+| `o` | qubit names in the OpenQASM tabs: `a` = `let` aliases, `r` = registers of their own (default: comments) (since v7) |
 
 So a released build does not ask a future build to interpret its links. **"copy link"
 points at the frozen copy of the build that made it**, under `/v/<version>/`, and that

@@ -14,7 +14,7 @@ test('a link carries the circuit, its layout and the export options', () => {
   const frag = circuitToFragment(c, { labels: 'ket0', classical: 'after', standalone: true });
   const back = fragmentToCircuit('#' + frag);
   assert.deepEqual(strip(back.circuit), strip(c));
-  assert.deepEqual(back.options, { labels: 'ket0', classical: 'after', standalone: true });
+  assert.deepEqual(back.options, { labels: 'ket0', classical: 'after', standalone: true, names: 'comment' });
 });
 
 test('a link to a compact circuit with default options stays short', () => {
@@ -105,4 +105,10 @@ test('qubit names survive a link; a forged name is left out, not obeyed', () => 
   const forged = frag.replace(/n=[^&]*/, `n=${encodeText(JSON.stringify({ 0: '<script>x</script>', 1: '\\input{/etc/passwd}', 2: 'ok', 7: 'far', '-1': 'neg' }))}`);
   assert.deepEqual(fragmentToCircuit(forged).circuit.labels, { 2: 'ok' });
   assert.equal(fragmentToCircuit(frag.replace(/n=[^&]*/, 'n=garbage!!')).circuit.labels, undefined);
+  // the code in c carries no name comments: n does that
+  assert.doesNotMatch(decodeText(new URLSearchParams(frag).get('c')), /name/);
+  // and how names are written in the OpenQASM tabs is an option of the link
+  assert.match(circuitToFragment(circuit, { names: 'alias' }), /(^|&)o=a(&|$)/);
+  assert.equal(fragmentToCircuit(circuitToFragment(circuit, { names: 'register' })).options.names, 'register');
+  assert.equal(fragmentToCircuit(frag).options.names, 'comment');
 });

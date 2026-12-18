@@ -3,7 +3,7 @@
 // A link carries the circuit as OpenQASM 3 plus, when it differs from the
 // automatic layout, the column of every operation:
 //
-//   #c=<base64url(OpenQASM 3)>&k=<col.col...>&h=<q.q...>&n=<base64url(JSON names)>&l=<labels>&m=<classical>&s=1
+//   #c=<base64url(OpenQASM 3)>&k=<col.col...>&h=<q.q...>&n=<base64url(JSON names)>&l=<labels>&m=<classical>&s=1&o=<names in OpenQASM>
 //
 // What such a link *means* is decided by the build that reads it, so a copied
 // link points at the frozen copy of the build that made it, /v/<tag>/ (see
@@ -27,6 +27,7 @@ export function decodeText(s) {
 
 const LABELS = { name: '', ket0: 'k', none: 'x' };
 const CLASSICAL = { none: '', after: 'a', register: 'r' };
+const QASM_NAMES = { comment: '', alias: 'a', register: 'r' };
 const inverse = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [v, k]));
 
 // Column of each operation, in the order the OpenQASM export lists them.
@@ -38,7 +39,8 @@ function columnsOf(c) {
 
 export function circuitToFragment(c, options = {}) {
   const p = new URLSearchParams();
-  p.set('c', encodeText(toQasm(c, 3).text));
+  // the names travel in n, not as comments in the code
+  p.set('c', encodeText(toQasm(c, 3, { names: 'none' }).text));
   const auto = clone(c);
   compact(auto);
   const cols = columnsOf(c);
@@ -49,6 +51,7 @@ export function circuitToFragment(c, options = {}) {
   if (LABELS[opt.labels]) p.set('l', LABELS[opt.labels]);
   if (CLASSICAL[opt.classical]) p.set('m', CLASSICAL[opt.classical]);
   if (opt.standalone) p.set('s', '1');
+  if (QASM_NAMES[opt.names]) p.set('o', QASM_NAMES[opt.names]);
   return p.toString();
 }
 
@@ -93,6 +96,7 @@ export function fragmentToCircuit(fragment) {
     labels: inverse(LABELS)[p.get('l') || ''] || 'name',
     classical: inverse(CLASSICAL)[p.get('m') || ''] || 'none',
     standalone: p.get('s') === '1',
+    names: inverse(QASM_NAMES)[p.get('o') || ''] || 'comment',
   };
   return { circuit, options };
 }
@@ -117,7 +121,7 @@ export function qvisFragment(c) {
     return keep;
   }));
   u.cregs = [];
-  const { text, warnings } = toQasm(u, 2);
+  const { text, warnings } = toQasm(u, 2, { names: 'none' });
   const p = new URLSearchParams();
   p.set('c', encodeText(text));
   p.set('s', encodeText(`|${'0'.repeat(numQubits(u))}> : 1`));

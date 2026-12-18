@@ -136,3 +136,21 @@ export function labelPieces(items, shift = 0) {
     return acc;
   }, []);
 }
+
+// An OpenQASM identifier made from a name, for aliases and registers: Greek
+// spelled out, kets and bras dropped, scripts and spaces joined with _
+// (|ψ_1⟩ → psi_1, anc 1 → anc_1, x' → xp). The caller keeps it unique.
+export function labelIdent(src) {
+  const parsed = parseLabel(src);
+  const LATIN = Object.fromEntries(Object.entries(GREEK).map(([k, v]) => [v, k]));
+  const flat = (items) => items.map((it) => {
+    if (it.sub || it.sup) return `_${flat(it.sub || it.sup)}`;
+    if (it.ket || it.bra) return flat(it.ket || it.bra);
+    if (it.text === '′') return 'p';
+    return LATIN[it.text] || it.text;
+  }).join('');
+  let id = (parsed.items ? flat(parsed.items) : String(src)).replace(/[^A-Za-z0-9_]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+  if (!id) id = 'q';
+  if (/^\d/.test(id)) id = `q${id}`;
+  return id;
+}

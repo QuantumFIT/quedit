@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseQasm, toQasm } from '../src/qasm.js';
-import { allOps } from '../src/model.js';
+import { allOps, setLabel } from '../src/model.js';
 import { EXAMPLES } from '../src/examples.js';
 
 const strip = (c) => allOps(c).map(({ id, ...o }) => o);
@@ -126,4 +126,38 @@ test('every example round-trips through both dialects', () => {
       assert.deepEqual(strip(parseQasm(text).circuit), strip(c), `${ex.name}, OpenQASM ${v}`);
     }
   }
+});
+
+test('qubit names in OpenQASM: comments, aliases or registers, and back', () => {
+  const src = 'OPENQASM 3.0; include "stdgates.inc"; qubit[4] q; bit[1] c; h q[0]; cx q[0], q[2]; c[0] = measure q[3];';
+  const c = parseQasm(src).circuit;
+  setLabel(c, 0, '|\\psi_1>');
+  setLabel(c, 2, 'anc 1');
+  setLabel(c, 3, 'h');                       // the name of a gate: its identifier must differ
+  const want = { 0: '|\\psi_1>', 2: 'anc 1', 3: 'h' };
+  const gates = (x) => allOps(x).map((o) => `${o.gate}${o.controls.map((k) => k.q)}>${o.targets}`);
+  for (const v of [2, 3]) {
+    for (const names of ['comment', 'alias', 'register']) {
+      const { text } = toQasm(c, v, { names });
+      const back = parseQasm(text).circuit;
+      assert.deepEqual(back.labels, want, `${v}/${names}`);
+      assert.deepEqual(gates(back), gates(c), `${v}/${names}`);
+    }
+  }
+  const alias = toQasm(c, 3, { names: 'alias' }).text;
+  assert.match(alias, /^let psi_1 = q\[0\];$/m);
+  assert.match(alias, /^cx psi_1, anc_1;$/m);
+  assert.match(alias, /^let h_2 = q\[3\];$/m);
+  assert.match(toQasm(c, 2, { names: 'alias' }).warnings.join(), /no aliases/);
+  const regs = toQasm(c, 3, { names: 'register' }).text;
+  assert.match(regs, /^qubit psi_1;\nqubit\[1\] q;\nqubit anc_1;\nqubit h_2;$/m);
+  assert.doesNotMatch(toQasm(c, 3, { names: 'none' }).text, /name|let/);
+});
+
+test('aliases in code from elsewhere name their qubits; a bad name comment is only a warning', () => {
+  const { circuit, warnings } = parseQasm('OPENQASM 3.0; include "stdgates.inc"; qubit[2] q; let a = q[1];\n// name q[0] a&b\nh a;');
+  assert.deepEqual(circuit.labels, { 1: 'a' });
+  assert.equal(allOps(circuit)[0].targets[0], 1);
+  assert.match(warnings.join(), /a&b/);
+  assert.throws(() => parseQasm('OPENQASM 3.0; qubit[2] q; let a = q;'), /single qubit/);
 });

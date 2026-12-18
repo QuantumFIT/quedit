@@ -108,6 +108,15 @@
         </label>
         <label class="toggle"><input type="checkbox" id="optStandalone"> full document</label>
       </div>
+      <div class="opts" id="qasmOpts" hidden>
+        <label title="how the names given to qubits appear in the code; it is read back in every style">qubit names
+          <select id="optNames">
+            <option value="comment">as comments</option>
+            <option value="alias">as aliases (let, OpenQASM 3)</option>
+            <option value="register">as registers</option>
+          </select>
+        </label>
+      </div>
     </div>
     <textarea id="code" spellcheck="false" aria-label="code"></textarea>
     <div class="outbar">

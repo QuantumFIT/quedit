@@ -1,6 +1,7 @@
 // OpenQASM 2.0 / 3.0 import and export.
 
-import { GATES, emptyCircuit, makeOp, layoutInto, allOps, numQubits, locate, regOffset } from './model.js';
+import { GATES, emptyCircuit, makeOp, layoutInto, allOps, numQubits, locate, regOffset, setLabel } from './model.js';
+import { labelIdent } from './labels.js';
 
 // ---------------------------------------------------------------- tokenizer
 
@@ -88,6 +89,7 @@ class Parser {
     this.warnings = [];
     this.custom = {};
     this.version = null;
+    this.aliases = new Map();     // let name = q[i];  ->  flat index
   }
   peek(k = 0) { return this.toks[this.pos + k]; }
   next() { return this.toks[this.pos++]; }
@@ -146,6 +148,10 @@ class Parser {
   // A qubit/bit argument: returns list of flat indices.
   arg(regs, kind) {
     const t = this.peek();
+    if (regs === this.c.qregs && t.t === 'id' && this.aliases.has(t.v) && !this.is('[', 1)) {
+      this.next();
+      return [this.aliases.get(t.v)];
+    }
     const name = this.ident();
     const reg = regs.find((r) => r.name === name);
     if (!reg) throw qerr(`unknown ${kind} register '${name}'`, t.line);
@@ -180,7 +186,21 @@ class Parser {
     while (this.peek().t !== 'eof') this.statement(this.ops, null);
     layoutInto(this.c, this.ops);
     for (const r of this.c.qregs) if (!r.name) r.name = 'q';
+    this.names();
     return { circuit: this.c, warnings: this.warnings, version: this.version };
+  }
+
+  // Qubit names: an alias names its qubit, and a `// name q[0] …` comment (what
+  // quedit writes) gives the exact name, which wins.
+  names() {
+    for (const [name, q] of this.aliases) setLabel(this.c, q, name);
+    const re = /^[ \t]*\/\/[ \t]*name[ \t]+([A-Za-z_]\w*)\[(\d+)\][ \t]+(\S.*?)[ \t]*$/gm;
+    for (const [, reg, idx, name] of this.src.matchAll(re)) {
+      const r = this.c.qregs.find((x) => x.name === reg);
+      if (!r || +idx >= r.size) continue;
+      const err = setLabel(this.c, regOffset(this.c.qregs, reg) + +idx, name);
+      if (err) this.warn(`qubit name '${name}' not used: ${err}`);
+    }
   }
 
   statement(out, cond) {
@@ -213,6 +233,18 @@ class Parser {
       return;
     }
     if (kw === 'gate' || kw === 'opaque') return this.gateDef(kw);
+    if (kw === 'let') {
+      this.next();
+      const name = this.ident();
+      this.expect('=');
+      const qs = this.arg(this.c.qregs, 'qubit');
+      this.expect(';');
+      if (qs.length !== 1) throw qerr('only an alias of a single qubit is supported (let a = q[0];)', t.line);
+      if (this.aliases.has(name) || [...this.c.qregs, ...this.c.cregs].some((r) => r.name === name))
+        throw qerr(`'${name}' is already declared`, t.line);
+      this.aliases.set(name, qs[0]);
+      return;
+    }
     if (kw === 'if') {
       this.next(); this.expect('(');
       const c = this.exprText([')']);
@@ -447,9 +479,86 @@ function cname(c, b) {
   return l ? `${l.reg.name}[${l.idx}]` : null;
 }
 
-export function toQasm(c, version = 3) {
+// Words an alias or register made from a qubit name must not be.
+const RESERVED = new Set(['OPENQASM', 'include', 'qreg', 'creg', 'qubit', 'bit', 'gate', 'opaque', 'measure', 'reset',
+  'barrier', 'if', 'else', 'for', 'while', 'in', 'let', 'const', 'def', 'return', 'ctrl', 'negctrl', 'inv', 'pow',
+  'gphase', 'U', 'CX', 'u', 'pi', 'tau', 'euler', 'input', 'output', 'int', 'uint', 'float', 'angle', 'bool',
+  'duration', 'stretch', 'box', 'delay', 'true', 'false', 'end', 'break', 'continue', 'defcal', 'cal', 'extern',
+  'array', 'complex', 'durationof', 'sizeof', 'void', 'switch', 'case', 'default', 'im']);
+
+// How the qubits are declared and referred to, given what they are named (see
+// toQasm). Returns { decls: lines, q: flat index -> reference }.
+function qubitNaming(c, v, style, warnings) {
+  const decl = (name, size) => (v === 2 ? `qreg ${name}[${size}];` : `qubit[${size}] ${name};`);
+  const plain = (x) => qname(c, x);
+  const regDecls = c.qregs.map((r) => decl(r.name, r.size));
+  const labels = c.labels || {};
+  const named = Object.keys(labels).map(Number).filter((q) => q < numQubits(c)).sort((a, b) => a - b);
+  if (!named.length || style === 'none') return { decls: regDecls, q: plain };
+  if (style === 'alias' && v === 2) {
+    warnings.push('OpenQASM 2 has no aliases: the qubit names are written as comments');
+    style = 'comment';
+  }
+  // identifiers clash with nothing declared, used or reserved
+  const taken = new Set([...RESERVED, ...c.qregs.map((r) => r.name), ...c.cregs.map((r) => r.name), ...c.defs.map((d) => d.name)]);
+  for (const op of allOps(c)) taken.add(op.gate);
+  for (const names of Object.values(NAMES[v])) for (const n of names) if (n) taken.add(n);
+  const unique = (base) => {
+    let id = base;
+    for (let k = 2; taken.has(id); k++) id = `${base}_${k}`;
+    taken.add(id);
+    return id;
+  };
+  const ident = {};
+  for (const q of named) ident[q] = unique(labelIdent(labels[q]));
+  const comment = (ref, q) => `// name ${ref} ${labels[q]}`;
+
+  if (style === 'register') {
+    // each named qubit a register of its own, the rest split around them, so the
+    // qubits keep their order
+    const regs = [];
+    const where = [];
+    let off = 0;
+    for (const r of c.qregs) {
+      let piece = null;
+      let pieces = 0;
+      for (let i = 0; i < r.size; i++) {
+        const q = off + i;
+        if (Object.hasOwn(ident, q)) {
+          regs.push({ name: ident[q], size: 1, single: true });
+          where[q] = v === 2 ? `${ident[q]}[0]` : ident[q];
+          piece = null;
+        } else {
+          if (!piece) {
+            piece = { name: pieces++ ? unique(`${r.name}_${i}`) : r.name, size: 0 };
+            regs.push(piece);
+          }
+          where[q] = `${piece.name}[${piece.size++}]`;
+        }
+      }
+      off += r.size;
+    }
+    const decls = regs.map((r) => (r.single && v === 3 ? `qubit ${r.name};` : decl(r.name, r.size)));
+    // the name itself, which the identifier may only approximate
+    for (const q of named) decls.push(comment(`${ident[q]}[0]`, q));
+    return { decls, q: (x) => where[x] };
+  }
+  if (style === 'alias') {
+    const decls = [...regDecls];
+    for (const q of named) decls.push(`let ${ident[q]} = ${plain(q)};`);
+    for (const q of named) if (ident[q] !== labels[q]) decls.push(comment(plain(q), q));
+    return { decls, q: (x) => (Object.hasOwn(ident, x) ? ident[x] : plain(x)) };
+  }
+  return { decls: [...regDecls, ...named.map((q) => comment(plain(q), q))], q: plain };
+}
+
+// `names`: how qubit names appear: 'comment' (a `// name q[0] …` line each),
+// 'alias' (OpenQASM 3 `let` aliases, used by the gates), 'register' (a register
+// of its own each) or 'none'. Comments carry the exact name in every style.
+export function toQasm(c, version = 3, { names = 'comment' } = {}) {
   const v = version === 2 ? 2 : 3;
   const warnings = [];
+  const naming = qubitNaming(c, v, names, warnings);
   const body = [];
   const needDefs = new Set();
   const userDefs = new Set(c.defs.map((d) => d.name));
@@ -458,7 +567,7 @@ export function toQasm(c, version = 3) {
   for (const op of allOps(c)) {
     let lines;
     try {
-      lines = opLines(c, op, v, needDefs, opaque, userDefs);
+      lines = opLines(c, op, v, needDefs, opaque, userDefs, naming.q);
     } catch (e) {
       warnings.push(e.message);
       lines = [`// unsupported in OpenQASM ${v}.0: ${e.message}`];
@@ -482,14 +591,13 @@ export function toQasm(c, version = 3) {
     if (v === 2) out.push(`opaque ${name}${sig.params ? '(' + Array.from({ length: sig.params }, (_, i) => 'p' + i).join(', ') + ')' : ''} ${Array.from({ length: sig.qubits }, (_, i) => 'q' + i).join(', ')};`);
     else warnings.push(`gate '${name}' has no definition`);
   }
-  for (const r of c.qregs) out.push(v === 2 ? `qreg ${r.name}[${r.size}];` : `qubit[${r.size}] ${r.name};`);
+  out.push(...naming.decls);
   for (const r of c.cregs) out.push(v === 2 ? `creg ${r.name}[${r.size}];` : `bit[${r.size}] ${r.name};`);
   out.push(...body);
   return { text: out.join('\n') + '\n', warnings };
 }
 
-function opLines(c, op, v, needDefs, opaque, userDefs) {
-  const q = (x) => qname(c, x);
+function opLines(c, op, v, needDefs, opaque, userDefs, q) {
   const ps = op.params.length ? `(${op.params.join(', ')})` : '';
   if (op.gate === 'measure') {
     const b = op.cbit == null ? null : cname(c, op.cbit);
