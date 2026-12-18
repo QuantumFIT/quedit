@@ -240,7 +240,7 @@ body.resizing.rows { cursor: row-resize; }
 .canvas .dropcell.bad { fill: var(--bad); opacity: 0.18; }
 .canvas .qlabel text { font: 16px var(--serif); fill: var(--c-ink); }
 .canvas .qlabel .idx { font-size: 11px; }
-.canvas .qdel { opacity: 0; cursor: pointer; transition: opacity 0.12s; }
+.canvas .qdel { opacity: 0.35; cursor: pointer; transition: opacity 0.12s; }
 .canvas .qdel circle { fill: var(--c-paper); stroke: var(--ink-faint); }
 .canvas .qdel path { stroke: var(--ink-soft); stroke-width: 1.4; }
 .canvas .qlabel:hover .qdel { opacity: 1; }

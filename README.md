@@ -41,7 +41,9 @@ works offline from `file://`.
   (`let psi = q[0];`, used by the gates) or as registers of their own (`qubit psi;`);
   names that are not identifiers are turned into ones (`|ψ_1⟩` → `psi_1`), the comment
   keeps the exact name, and loading the code or opening a file reads them back.
-- **Hide** qubits under ⋮: hover a qubit's label and click the ⋮ button. Neighbouring
+- **Remove a qubit** with the × button left of its label (the − in the toolbar removes the
+  last one); gates on it go too, barriers just get shorter.
+- **Hide** qubits under ⋮ with the ⋮ button above the ×. Neighbouring
   hidden qubits share one row of dots; click the dots to show them again. Only the drawing
   changes (editor, PNG and quantikz, where the row is `\lstick{\vdots} \setwiretype{n}`),
   never the program: gates entirely on hidden qubits are not drawn (and a column left
