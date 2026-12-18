@@ -188,7 +188,14 @@ function toast(msg) {
 // Renaming a qubit: a text field over its label. Enter or leaving the field keeps
 // the name, Esc drops the edit, an empty name goes back to the register's.
 function editLabel(q, current, rect) {
-  document.querySelector('.label-edit')?.remove();
+  // a field still open on another qubit keeps what was typed into it
+  const open = document.querySelector('.label-edit');
+  if (open) {
+    open.blur();
+    open.remove();
+    // which may have widened the margin and moved this label
+    rect = document.querySelector(`[data-nameq="${q}"]`)?.getBoundingClientRect() || rect;
+  }
   const l = locate(state.circuit.qregs, q);
   const input = document.createElement('input');
   input.className = 'label-edit';

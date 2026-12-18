@@ -29,23 +29,37 @@ export function parseLabel(src) {
   // `until`: the character that ends this run (a closing brace, > or ⟩), if any
   const run = (until, depth) => {
     const items = [];
+    // As in TeX, each base takes one subscript and one superscript; a run of primes
+    // is a superscript, which a ^ may extend only right after it. Spaces do not
+    // start a new base (TeX ignores them).
+    let sub = false, sup = 'none', afterPrime = false;
+    const base = () => { sub = false; sup = 'none'; };
     while (i < s.length && !until.includes(s[i])) {
       const ch = s[i];
+      const prime = ch === "'";
       if (ch === '_' || ch === '^') {
         if (depth > 1) fail('a subscript cannot have its own subscript');
+        if (ch === '_' && sub) fail('one subscript at a time: x_{12}, not x_1_2');
+        if (ch === '^' && !(sup === 'none' || (sup === 'primes' && afterPrime))) fail('one superscript at a time: x^{ab}, not x^a^b');
+        if (ch === '_') sub = true; else sup = 'done';
         i++;
         items.push({ [ch === '_' ? 'sub' : 'sup']: group(depth + 1) });
+      } else if (prime) {
+        if (!(sup === 'none' || (sup === 'primes' && afterPrime))) fail("a prime goes right after its letter: x'^2, not x^2'");
+        sup = 'primes';
+        items.push({ text: '′', tex: "'" }); i++;
       } else if (ch === '\\') {
         const m = /^\\([A-Za-z]+)/.exec(s.slice(i));
         if (!m) fail('a backslash starts a command, such as \\psi or \\ket{0}');
         i += m[0].length;
-        if (Object.hasOwn(GREEK, m[1])) items.push({ text: GREEK[m[1]], tex: `\\${m[1]}` });
+        if (Object.hasOwn(GREEK, m[1])) { base(); items.push({ text: GREEK[m[1]], tex: `\\${m[1]}` }); }
         else if (m[1] === 'ket' || m[1] === 'bra') {
           if (s[i] !== '{') fail(`\\${m[1]} takes its contents in braces`);
           i++;
           items.push({ [m[1]]: run('}', depth) });
           if (s[i] !== '}') fail('a { is not closed');
           i++;
+          base();
         } else fail(`\\${m[1]} is not something a name can use`);
       } else if (ch === '|') {
         i++;
@@ -53,11 +67,15 @@ export function parseLabel(src) {
         if (s[i] !== '>' && s[i] !== '⟩') fail('a ket |… is closed with > or ⟩');
         i++;
         items.push({ ket: inner });
+        base();
       } else if (Object.hasOwn(GREEK_TEX, ch)) {
+        base();
         items.push({ text: ch, tex: GREEK_TEX[ch] }); i++;
       } else if (PLAIN.test(ch)) {
+        if (ch !== ' ') base();
         items.push({ text: ch, tex: ch === ' ' ? '\\ ' : ch }); i++;
       } else fail(`“${ch}” cannot be used in a name`);
+      afterPrime = prime;
     }
     return items;
   };

@@ -129,7 +129,7 @@ test('qubit names: their own lstick, over the register name and |0⟩, but not o
 });
 
 test('every form of qubit name compiles', { skip: !pdflatex && 'no pdflatex with quantikz' }, () => {
-  const names = ['a', 'anc 1', 'x_1', 'x_{12}^2', '|ψ⟩', '|psi>', '\\ket{0}', '\\bra{\\phi}', 'α_β', "q' (out), -+.", 'Ω^{n}'];
+  const names = ['a', 'anc 1', 'x_1', 'x_{12}^2', '|ψ⟩', '|psi>', '\\ket{0}', '\\bra{\\phi}', 'α_β', "q' (out), -+.", 'Ω^{n}', "x'^2", "y''_1", 'x_1y_2', '|a>_1'];
   const dir = mkdtempSync(join(tmpdir(), 'quedit-tex-'));
   try {
     for (const hidden of [[], [1, 2]]) {

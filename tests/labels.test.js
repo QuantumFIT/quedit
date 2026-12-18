@@ -16,10 +16,14 @@ test('names: plain text, scripts, Greek, kets and bras', () => {
   assert.equal(drawn('|\\psi_1>'), '|ψ_1⟩');
   assert.equal(drawn('\\ket{0}'), '|0⟩');
   assert.equal(drawn('x^2_a'), 'x^2_a');
+  // fine in TeX: primes, a prime then ^, one of each script, a new base after a space-free run
+  for (const s of ["x''", "x'^2", "x'_1", 'x^2_1', 'x_1y_2', '|a>_1', "\\ket{0}'"]) assert.equal(labelError(s), null, s);
 });
 
 test('names: anything that could break the TeX or the drawing is refused', () => {
-  for (const s of ['', ' ', 'a&b', '50%', 'a#b', '$x$', '\\input{x}', '\\\\', '{', 'x}', 'x_', '|a', '<b>', 'q_{a_b}', 'x'.repeat(25)]) {
+  for (const s of ['', ' ', 'a&b', '50%', 'a#b', '$x$', '\\input{x}', '\\\\', '{', 'x}', 'x_', '|a', '<b>', 'q_{a_b}', 'x'.repeat(25),
+    // what TeX calls a double subscript or superscript
+    'x_1_2', 'x^a^b', "x^2'", "x'_1'", 'x^2 ^3', '|a>_1_2']) {
     assert.ok(labelError(s), `${JSON.stringify(s)} should be refused`);
   }
 });
