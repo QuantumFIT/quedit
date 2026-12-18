@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { archiveUrl, liveUrl, circuitToFragment, fragmentToCircuit, qvisFragment, decodeText, encodeText } from '../src/links.js';
 import { parseQasm } from '../src/qasm.js';
-import { allOps } from '../src/model.js';
+import { allOps, setLabel } from '../src/model.js';
 import { buildHtml } from '../tools/build.mjs';
 
 const SITE = 'https://quantum.fit.vut.cz/quedit/';
@@ -84,6 +84,15 @@ reset q[0];
   // and what quvis sends back — its OpenQASM 2, as `c` alone — loads here
   const back = fragmentToCircuit(`c=${p.get('c')}`).circuit;
   assert.equal(allOps(back).length, 2);
+});
+
+test('quvis gets the qubit names as comments, and they come back from it', () => {
+  const { circuit } = parseQasm('OPENQASM 3.0; include "stdgates.inc"; qubit[2] q; h q[0]; cx q[0], q[1];');
+  setLabel(circuit, 0, '|ψ_1⟩');
+  const qasm = decodeText(new URLSearchParams(qvisFragment(circuit).fragment).get('c'));
+  assert.match(qasm, /^\/\/ name q\[0\] \|ψ_1⟩$/m);
+  assert.doesNotMatch(qasm, /name q\[1\]/);
+  assert.deepEqual(fragmentToCircuit(`c=${encodeText(qasm)}`).circuit.labels, { 0: '|ψ_1⟩' });
 });
 
 test('hidden qubits survive a link', () => {

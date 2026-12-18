@@ -111,6 +111,8 @@ export function fragmentToCircuit(fragment) {
 
 export const QVIS_URL = 'https://quantum.fit.vut.cz/quvis/';
 
+// The circuit for quvis: OpenQASM 2 without measurements, resets or conditions, which
+// it cannot show, and the qubit names as `// name` comments, which quvis reads.
 // Returns { fragment, dropped: number of operations left out, warnings }.
 export function qvisFragment(c) {
   const u = clone(c);
@@ -121,7 +123,7 @@ export function qvisFragment(c) {
     return keep;
   }));
   u.cregs = [];
-  const { text, warnings } = toQasm(u, 2, { names: 'none' });
+  const { text, warnings } = toQasm(u, 2, { names: 'comment' });
   const p = new URLSearchParams();
   p.set('c', encodeText(text));
   p.set('s', encodeText(`|${'0'.repeat(numQubits(u))}> : 1`));

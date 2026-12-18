@@ -1,7 +1,7 @@
 // Qubit names: what the syntax accepts, and how it is drawn and typeset.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLabel, labelTex, labelPieces, labelError } from '../src/labels.js';
+import { parseLabel, labelTex, labelPieces, labelError, labelPlain } from '../src/labels.js';
 
 const tex = (s) => labelTex(parseLabel(s).items);
 const drawn = (s) => labelPieces(parseLabel(s).items).map((p) => (p.shift === 1 ? `_${p.text}` : p.shift ? `^${p.text}` : p.text)).join('');
@@ -26,4 +26,14 @@ test('names: anything that could break the TeX or the drawing is refused', () =>
     'x_1_2', 'x^a^b', "x^2'", "x'_1'", 'x^2 ^3', '|a>_1_2']) {
     assert.ok(labelError(s), `${JSON.stringify(s)} should be refused`);
   }
+});
+
+test('names as plain text', () => {
+  const plain = (s) => labelPlain(parseLabel(s).items);
+  assert.equal(plain('|ψ_1>'), '|ψ_1⟩');
+  assert.equal(plain('|psi>'), '|psi⟩');
+  assert.equal(plain('x_{12}'), 'x_{12}');
+  assert.equal(plain("x'^2"), 'x′^2');
+  assert.equal(plain('anc 1'), 'anc 1');
+  assert.equal(plain('\\bra{\\phi}'), '⟨φ|');
 });

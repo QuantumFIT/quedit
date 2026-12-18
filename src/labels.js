@@ -137,6 +137,16 @@ export function labelPieces(items, shift = 0) {
   }, []);
 }
 
+// A name as plain text, for tooltips and prose: what is drawn, with _ and ^ before
+// the scripts (|ψ_1⟩, x_{12}, x′^2).
+export function labelPlain(items) {
+  return labelPieces(items).map((p) => {
+    if (!p.shift) return p.text;
+    const t = [...p.text].length > 1 ? `{${p.text}}` : p.text;
+    return (p.shift === 1 ? '_' : '^') + t;
+  }).join('');
+}
+
 // An OpenQASM identifier made from a name, for aliases and registers: Greek
 // spelled out, kets and bras dropped, scripts and spaces joined with _
 // (|ψ_1⟩ → psi_1, anc 1 → anc_1, x' → xp). The caller keeps it unique.
